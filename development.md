@@ -62,3 +62,17 @@ In a second terminal, start the API on `http://127.0.0.1:8787`:
 ```bash
 node --env-file=.env build/api.js
 ```
+
+## Tests
+
+With Node.js 24 and the sibling `kleja-app` checkout described above, run the test suite from the
+`kleja-appview` directory:
+
+```bash
+npm ci
+npm test
+```
+
+The test command generates the lexicon bindings, compiles the TypeScript, and runs the HTTP route
+tests with Node's test runner. The tests start a local HTTP server with fixture data, so they can
+run without configuring Postgres, Tap, a relay, or an environment file.
