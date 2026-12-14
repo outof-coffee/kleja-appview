@@ -1,0 +1,64 @@
+# Running locally
+
+You need Node.js 24, npm, Postgres and Tap.
+
+The `kleja-app` repo must be checked out next to this one, in a folder named
+`kleja-app`. The build reads its lexicons.
+
+## Database
+
+Create a database and a `kleja` schema in it. The tables are created when the
+indexer starts.
+
+```bash
+createdb appview
+```
+
+```bash
+psql -d appview -c 'CREATE SCHEMA kleja;'
+```
+
+## Tap
+
+Run Tap against a relay with these settings:
+
+```
+TAP_RELAY_URL=<your relay URL>
+TAP_BIND=127.0.0.1:2480
+TAP_ADMIN_PASSWORD=<a password>
+TAP_SIGNAL_COLLECTION=app.kleja.profile
+TAP_COLLECTION_FILTERS=app.kleja.*,site.standard.publication,app.bsky.graph.verification
+```
+
+## Configure
+
+```bash
+cp appview.env.example .env
+```
+
+Set `DATABASE_URL`, and set `TAP_ADMIN_PASSWORD` to the same password Tap uses.
+Do not commit `.env`.
+
+The Ozone address is `LABELER` in `src/config.ts`.
+
+## Run
+
+```bash
+npm ci
+```
+
+```bash
+npm run build
+```
+
+Start the indexer:
+
+```bash
+node --env-file=.env build/store.js
+```
+
+In a second terminal, start the API on `http://127.0.0.1:8787`:
+
+```bash
+node --env-file=.env build/api.js
+```
