@@ -2,7 +2,7 @@
 
 You need Node.js 24, npm, Postgres and Tap.
 
-The `kleja-app` repo must be checked out next to this one, in a folder named
+The [kleja-app](https://github.com/outof-coffee/kleja-app) repo must be checked out next to this one, in a folder named
 `kleja-app`. The build reads its lexicons.
 
 ## Database
