@@ -9,7 +9,10 @@ export function createData(): Data {
   const tap = new Tap(env('TAP_URL'), { adminPassword: env('TAP_ADMIN_PASSWORD') })
 
   return {
-    async openRequests() {
+    async openRequests(did) {
+      // The two AND clauses have the following effect, respectively:
+      // 1. if DID is null OR it matches the r.did value
+      // 2. if user has an unexpired rotten bean label - TODO: migrate this to config
       const { rows } = await db.query(
         `SELECT r.did,
                 'at://' || r.did || '/' || $1 || '/' || r.rkey AS uri,
@@ -18,6 +21,7 @@ export function createData(): Data {
            FROM kleja.request r
            JOIN kleja.profile p ON p.did = r.did
           WHERE (r.record->>'open')::boolean
+            AND ($2::text IS NULL OR r.did = $2)
             AND NOT EXISTS (
               SELECT 1 FROM kleja.rotten x WHERE x.did = r.did AND (x.exp IS NULL OR x.exp > now())
             )
