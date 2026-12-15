@@ -27,7 +27,7 @@ export function createData(): Data {
             )
           ORDER BY (r.record->>'createdAt')::timestamptz DESC
           LIMIT 50`,
-        [app.kleja.request.$type],
+        [app.kleja.request.$type, did ?? null],
       )
       return Promise.all(
         rows.map(async (row) => {
