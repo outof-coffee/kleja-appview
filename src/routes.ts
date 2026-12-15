@@ -4,7 +4,7 @@ import * as app from './lexicons/app.js'
 import { type Profile, renderProfile } from './page.js'
 
 export interface Data {
-  openRequests(): Promise<unknown[]>
+  openRequests(did?: string): Promise<unknown[]>
   profile(did: string): Promise<Profile | undefined>
   publication(did: string): Promise<string | undefined>
   blueskyAvatar(did: string): Promise<string | undefined>
@@ -44,8 +44,12 @@ export function createHandler(data: Data, render = renderProfile): RequestListen
       }
 
       if (path === `/xrpc/${app.kleja.listRequests.$nsid}`) {
-        const body = JSON.stringify({ requests: await data.openRequests() })
-        return void send(200, 'application/json', body, { 'access-control-allow-origin': SITE })
+        const cors = { 'access-control-allow-origin': SITE }
+        const did = url.searchParams.get('did')
+        const params = app.kleja.listRequests.$params.$safeValidate(did === null ? {} : { did })
+        if (!params.success) return void send(400, 'application/json', JSON.stringify({ error: 'InvalidRequest' }), cors)
+        const body = JSON.stringify({ requests: await data.openRequests(params.value.did) })
+        return void send(200, 'application/json', body, cors)
       }
 
       if (path === '/api/requests') {
