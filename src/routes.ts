@@ -1,84 +1,93 @@
 import type { RequestListener } from 'node:http'
-import { API, SITE } from './config.js'
+import { getBlobCidString, getBlobMime, l, lexStringify } from '@atproto/lex'
+import { type AppConfig, loadConfig } from './config.js'
 import * as app from './lexicons/app.js'
-import { type Profile, renderProfile } from './page.js'
+import type { ProfileView } from './lexicons/app/kleja/getProfile.defs.js'
+import type { RequestView } from './lexicons/app/kleja/listRequests.defs.js'
 
 export interface Data {
-  openRequests(): Promise<unknown[]>
-  profile(did: string): Promise<Profile | undefined>
-  publication(did: string): Promise<string | undefined>
-  blueskyAvatar(did: string): Promise<string | undefined>
-  blob(did: string, cid: string): Promise<Uint8Array | undefined>
+  openRequests(did?: l.DidString): Promise<RequestView[]>
+  request(did: l.DidString, rkey: l.RecordKeyString): Promise<RequestView | undefined>
+  profile(did: l.DidString): Promise<ProfileView | undefined>
+  blob(did: l.DidString, cid: string): Promise<Uint8Array | undefined>
 }
 
-const defaultImage = `${SITE}/kleja-flat-pfp.png`
+export function createHandler(
+  data: Data,
+  config: Pick<AppConfig, 'siteUrl' | 'apiUrl'> = loadConfig(),
+): RequestListener {
+  const didDocument = JSON.stringify({
+    '@context': ['https://www.w3.org/ns/did/v1'],
+    id: `did:web:${new URL(config.apiUrl).host}`,
+    service: [{ id: '#kleja_appview', type: 'KlejaAppView', serviceEndpoint: config.apiUrl }],
+  })
+  const cors = { 'access-control-allow-origin': config.siteUrl }
 
-const didDocument = JSON.stringify({
-  '@context': ['https://www.w3.org/ns/did/v1'],
-  id: 'did:web:api.kleja.app',
-  service: [{ id: '#kleja_appview', type: 'KlejaAppView', serviceEndpoint: 'https://api.kleja.app' }],
-})
-
-export function createHandler(data: Data, render = renderProfile): RequestListener {
   return async (req, res) => {
     const send = (status: number, type: string, body: string | Uint8Array, headers: Record<string, string> = {}) =>
       res.writeHead(status, { 'content-type': type, 'x-content-type-options': 'nosniff', ...headers }).end(body)
     const notFound = () => send(404, 'text/plain; charset=utf-8', 'not found')
+    const fail = (error: string) => send(400, 'application/json', JSON.stringify({ error }), cors)
 
     try {
-      const url = new URL(req.url ?? '/', SITE)
+      const url = new URL(req.url ?? '/', config.apiUrl)
       const path = decodeURIComponent(url.pathname)
+
+      if (path === '/_health') {
+        return void send(200, 'application/json', '{"ok":true}')
+      }
 
       if (path === '/.well-known/did.json') {
         return void send(200, 'application/json', didDocument)
       }
 
       if (path === `/xrpc/${app.kleja.getProfile.$nsid}`) {
-        const cors = { 'access-control-allow-origin': SITE }
-        const fail = (error: string) => send(400, 'application/json', JSON.stringify({ error }), cors)
-        const params = app.kleja.getProfile.$params.$safeValidate({ did: url.searchParams.get('did') ?? undefined })
+        const params = app.kleja.getProfile.$params.$safeValidate({
+          did: url.searchParams.get('did') ?? undefined,
+        })
         if (!params.success) return void fail('InvalidRequest')
-        const profile = await data.profile(params.value.did!)
-        if (!profile) return void fail('ProfileNotFound')
-        return void send(200, 'application/json', JSON.stringify(profile), cors)
+        const view = await data.profile(params.value.did)
+        if (!view) return void fail('ProfileNotFound')
+        return void send(200, 'application/json', lexStringify(view), cors)
+      }
+
+      if (path === `/xrpc/${app.kleja.getRequest.$nsid}`) {
+        const params = app.kleja.getRequest.$params.$safeValidate({
+          did: url.searchParams.get('did') ?? undefined,
+          rkey: url.searchParams.get('rkey') ?? undefined,
+        })
+        if (!params.success) return void fail('InvalidRequest')
+        const view = await data.request(params.value.did, params.value.rkey)
+        if (!view) return void fail('RequestNotFound')
+        return void send(200, 'application/json', lexStringify(view), cors)
       }
 
       if (path === `/xrpc/${app.kleja.listRequests.$nsid}`) {
-        const body = JSON.stringify({ requests: await data.openRequests() })
-        return void send(200, 'application/json', body, { 'access-control-allow-origin': SITE })
+        const rawDid = url.searchParams.get('did')
+        const params = app.kleja.listRequests.$params.$safeValidate(rawDid === null ? {} : { did: rawDid })
+        if (!params.success) return void fail('InvalidRequest')
+        const requests = await data.openRequests(params.value.did)
+        return void send(200, 'application/json', lexStringify({ requests }), cors)
       }
 
-      if (path === '/api/requests') {
-        const body = JSON.stringify(await data.openRequests())
-        return void send(200, 'application/json', body, { 'access-control-allow-origin': SITE })
-      }
+      const imageMatch = /^\/image\/(did:[a-z]+:[A-Za-z0-9._:%-]+)$/.exec(path)
+      if (!imageMatch) return void notFound()
+      const rawDid = imageMatch[1]!
+      if (!l.isDidString(rawDid)) return void notFound()
 
-      const match = /^\/(s|image|\.well-known\/site\.standard\.publication\/s)\/(did:[a-z]+:[A-Za-z0-9._:%-]+)$/.exec(path)
-      if (!match) return void notFound()
-      const [, route, did] = match as unknown as [string, string, string]
+      const view = await data.profile(rawDid)
+      const avatar = view?.profile.avatar
+      const cid = getBlobCidString(avatar)
+      const mimeType = getBlobMime(avatar)
+      const body = cid ? await data.blob(rawDid, cid) : undefined
+      if (!avatar || !cid || !body) return void notFound()
 
-      if (route === '.well-known/site.standard.publication/s') {
-        const publication = await data.publication(did)
-        return void (publication ? send(200, 'text/plain; charset=utf-8', publication) : notFound())
-      }
-
-      const profile = await data.profile(did)
-      if (!profile) return void notFound()
-
-      if (route === 'image') {
-        const body = profile.avatar && (await data.blob(did, profile.avatar.ref.$link))
-        if (!profile.avatar || !body) return void notFound()
-        return void send(200, profile.avatar.mimeType === 'image/png' ? 'image/png' : 'image/jpeg', body, {
-          'content-security-policy': "default-src 'none'; sandbox",
-          ...(url.searchParams.get('v') === profile.avatar.ref.$link && {
-            'cache-control': 'public, max-age=31536000, immutable',
-          }),
-        })
-      }
-
-      const image = profile.avatar ? `${API}/image/${did}?v=${profile.avatar.ref.$link}` : ((await data.blueskyAvatar(did)) ?? defaultImage)
-      const html = await render({ did, profile, image, publication: await data.publication(did) })
-      send(200, 'text/html; charset=utf-8', html)
+      return void send(200, mimeType === 'image/png' ? 'image/png' : 'image/jpeg', body, {
+        'content-security-policy': "default-src 'none'; sandbox",
+        ...(url.searchParams.get('v') === cid && {
+          'cache-control': 'public, max-age=31536000, immutable',
+        }),
+      })
     } catch (error) {
       console.error(error)
       send(500, 'text/plain; charset=utf-8', 'error')

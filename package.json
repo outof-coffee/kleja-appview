@@ -11,16 +11,14 @@
     "build": "lex build --lexicons ../kleja-app/lexicons --out src/lexicons --import-ext .js --clear && tsc",
     "store": "node build/store.js",
     "api": "node build/api.js",
-    "test": "npm run build && node --test build/routes.test.js"
+    "test": "npm run build && node --test build/*.test.js"
   },
   "dependencies": {
     "@atproto/lex": "^0.8.1",
     "@atproto/lex-cbor": "^0.1.12",
     "@atproto/tap": "^0.4.27",
     "@atproto/ws-client": "^0.2.4",
-    "@unhead/vue": "^3.5.5",
-    "pg": "^8.23.1",
-    "vue": "^3.5.47"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "~25.9.1",
