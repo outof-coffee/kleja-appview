@@ -37,7 +37,7 @@ cp appview.env.example .env
 ```
 
 Set `DATABASE_URL`, and set `TAP_ADMIN_PASSWORD` to the same password Tap uses.
-`SITE_URL`, `API_URL`, `LABELER_URL`, and `EXCLUDED_LABEL` (empty disables label exclusion) are configured in `.env` as well.
+`SITE_URL`, `API_URL`, `LABELER_URL`, and `EXCLUDED_LABEL` (an empty string literal disables label exclusion) are configured in `.env` as well.
 Do not commit `.env`.
 
 ## Run
